@@ -161,13 +161,13 @@ Day-ahead, 1,060 test days. P&L is per $1 contract over the 233 market days (16 
 
 On the 1,035 test days with an HKO forecast, XGBoost + HKO scores RMSE 1.168, against 1.175 for HKO's forecast alone. It also cuts HKO's bias from −0.13 °C to −0.01 °C.
 
-Hourly, 1,388 test hours over 58 days:
+Hourly, 1,388 test hours over 58 days. Bracket hit means floor(predicted max) = floor(actual max), the same definition as the daily table:
 
 | Run | Final-max RMSE (°C) | Bracket log-loss | Bracket hit | First-signal trades | P&L | 95% range |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Running max so far | 2.516 | — | — | — | — | — |
-| Per-hour average outcome | 0.959 | 1.025 | 58.8% | — | — | — |
-| XGBoost hourly | **0.865** | **0.943** | **62.0%** | 403 | +6.80 | −3.36 to +18.30 |
+| Running max so far | 2.516 | — | 44.2% | — | — | — |
+| Per-hour average outcome | 0.959 | 1.025 | 56.9% | — | — | — |
+| XGBoost hourly | **0.865** | **0.943** | **64.5%** | 403 | +6.80 | −3.36 to +18.30 |
 
 ### Takeaways
 

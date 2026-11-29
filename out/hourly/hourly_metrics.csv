@@ -1,14 +1,15 @@
 metric,model,value
 log_loss,xgb_hourly,0.9432
 log_loss,per_hour_average,1.0254
-bracket_hit_rate,xgb_hourly,0.6196
-bracket_hit_rate,per_hour_average,0.5879
 temperature_RMSE,xgb_hourly,0.865
 temperature_SSE,xgb_hourly,1038.5145
 temperature_MAE,xgb_hourly,0.5762
+bracket_hit_rate,xgb_hourly,0.6448
 temperature_RMSE,per_hour_average,0.9589
 temperature_SSE,per_hour_average,1276.3674
 temperature_MAE,per_hour_average,0.6821
+bracket_hit_rate,per_hour_average,0.5692
 temperature_RMSE,running_max,2.5163
 temperature_SSE,running_max,8788.68
 temperature_MAE,running_max,1.8111
+bracket_hit_rate,running_max,0.4416

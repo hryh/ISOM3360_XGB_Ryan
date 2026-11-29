@@ -99,14 +99,11 @@ def main():
     te["pred_final_max"] = np.floor(te.rmax) + (P * np.arange(K)).sum(1) + 0.5
     te["per_hour_avg_max"] = np.floor(te.rmax) + (Pc * np.arange(K)).sum(1) + 0.5
     te["running_max_pred"] = np.floor(te.rmax) + 0.5
-    te["bracket_hit"] = (P.argmax(1) == y).astype(int)
-
-    metrics = [("log_loss", "xgb_hourly", mlogloss(P, y)), ("log_loss", "per_hour_average", mlogloss(Pc, y)),
-               ("bracket_hit_rate", "xgb_hourly", float(te.bracket_hit.mean())),
-               ("bracket_hit_rate", "per_hour_average", float((Pc.argmax(1) == y).mean()))]
+    metrics = [("log_loss", "xgb_hourly", mlogloss(P, y)), ("log_loss", "per_hour_average", mlogloss(Pc, y))]
     for k, name in [("pred_final_max", "xgb_hourly"), ("per_hour_avg_max", "per_hour_average"), ("running_max_pred", "running_max")]:
-        mt = C.point_metrics(te[k], te.final_max)
-        metrics += [("temperature_RMSE", name, mt["RMSE"]), ("temperature_SSE", name, mt["SSE"]), ("temperature_MAE", name, mt["MAE"])]
+        mt = C.point_metrics(te[k], te.final_max)      # bracket hit = floor(predicted max) == floor(actual), as for the daily models
+        metrics += [("temperature_RMSE", name, mt["RMSE"]), ("temperature_SSE", name, mt["SSE"]), ("temperature_MAE", name, mt["MAE"]),
+                    ("bracket_hit_rate", name, mt["bracket_hit"])]
     metrics = pd.DataFrame(metrics, columns=["metric", "model", "value"])
     by_hour = te.groupby("hour").apply(lambda g: pd.Series({
         "rows": len(g), "xgb_rmse": C.rmse(g.pred_final_max, g.final_max), "per_hour_avg_rmse": C.rmse(g.per_hour_avg_max, g.final_max),
