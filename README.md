@@ -6,50 +6,148 @@ Everything runs from the files checked in here. No downloads are needed to repro
 
 ## 60-second fast track
 
+From the repository root, with the environment activated (see Environment), run the models against the checked-in data:
+
 ```bash
-python -m venv .venv && source .venv/bin/activate     # Windows: .\.venv\Scripts\Activate.ps1
+python xgb_daily.py
+python xgb_hko_upgrade.py
+python xgb_hourly.py
+python xgb_backtest.py
+```
+
+The scripts print model scores and buy/sell P&L and write CSV evidence under `out/`. Together they take about a minute and need no network access.
+
+## Environment
+
+Python 3.12 is the tested runtime. From the repository root:
+
+```bash
+python -m venv .venv
+```
+
+Activate the environment for your shell:
+
+```text
+PowerShell: .\.venv\Scripts\Activate.ps1
+macOS/Linux: source .venv/bin/activate
+```
+
+```bash
 python -m pip install -r requirements.txt
-python xgb_daily.py          # day-ahead XGBoost: original vs tuned, plus persistence and climatology baselines
-python xgb_hko_upgrade.py    # upgrade: HKO's official forecast as an input
-python xgb_hourly.py         # within-day model: bracket probabilities every hour
-python xgb_backtest.py       # trading backtest of all four models against Polymarket
+```
+
+The `.venv` is local and ignored by Git.
+
+## Transparent replication guide: Steps 1–8
+
+Run commands from the repository root. Steps 2–4 refresh the raw data and need network access. Their outputs are already checked in, so you can skip straight to Step 5.
+
+### Step 1: Set up Python
+
+Create and activate `.venv` and install `requirements.txt` using the commands above.
+
+### Step 2: Scrape hourly HKO observations (optional, network)
+
+```bash
+python data_pipeline/hko_hourly_scraper.py 2020-07-01 2026-11-04 data/hourly/archive
+```
+
+This downloads HKO's regional-weather CSV snapshots from the data.gov.hk historical archive and keeps the first snapshot in each clock hour for every station. The archive is large and excluded from Git. The checked-in `data/hourly/hourly_frame.csv` and `data/hourly/daily_table.csv` were built from this output with the team repo's `xgb_build_hourly_dataset.py`.
+
+### Step 3: Refresh Polymarket 10-minute prices (optional, network)
+
+```bash
+python data_pipeline/fetch_pm_10min.py data/pm_markets_cleaned.csv data/pm_price_10min.csv
+```
+
+This pulls the 10-minute Yes price history for every bracket from Polymarket's CLOB (`prices-history`, fidelity 10). `pm_markets_cleaned.csv` holds the bracket definitions and resolutions, from the team repo's `clean_pm_data.py`.
+
+### Step 4: Rebuild HKO's daily forecast series (optional, network)
+
+```bash
+python data_pipeline/fetch_flw.py 20200101 20261123 data/flw_raw
+python xgb_hko_forecast.py
+```
+
+This downloads the hourly snapshots of HKO's Local Weather Forecast bulletin (60,118 files, not committed). It keeps, for each date, the latest stated maximum issued before midnight, so the forecast is known by the end of day t−1. The output is `out/hko_upgrade/hko_forecast_daily.csv` (2,470 days), which is checked in.
+
+### Step 5: Run the day-ahead XGBoost (original vs tuned)
+
+```bash
+python xgb_daily.py
+```
+
+The split is train 2010–2022, validation 2023 and test 2024-01-01 → 2026-11-25 (1,060 days).
+
+- **Inputs:** the 34 lagged weather features in `data/hko_training_set.csv`, all known by the end of day t−1. XGBoost handles the few missing values itself, so nothing is imputed.
+- **Original settings:** the progress-report settings (400 trees, learning rate 0.05, depth 4, min child weight 5).
+- **Tuned settings:** chosen from 24 settings (depth {2,3,4,6} × learning rate {0.03,0.1} × min child weight {1,5,20}). Each is trained on 2010–2022 and early-stopped on 2023, and the lowest 2023 RMSE wins.
+- **Test:** the chosen model is refit on 2010–2023 and predicts the test period once.
+- **Baselines:** persistence (yesterday's max) and a 15-day-smoothed climatology, scored on the same days.
+- **Bracket probabilities:** Normal(prediction, σ), where σ is the 2023 residual SD.
+
+Evidence is saved to `out/daily/`: test and validation predictions, tuning log, leaderboard, final settings and feature importance.
+
+### Step 6: Run the HKO-forecast upgrade
+
+```bash
+python xgb_hko_upgrade.py
+```
+
+This adds HKO's forecast, and that forecast minus yesterday's max, to the 34 inputs. The forecast archive starts in 2020, so two training options are tuned on 2023: 2010+ (forecast missing before 2020) and 2020+ only. The 2020+ version wins. The script also scores HKO's forecast alone, and its bias by year, on the same test days. Evidence is saved to `out/hko_upgrade/`.
+
+### Step 7: Run the hourly XGBoost
+
+```bash
+python xgb_hourly.py
+```
+
+At hour h, the final max can only be at or above the running max r. The classifier predicts d = floor(final max) − floor(r) in 9 classes; each bracket's probability is P(d) for bracket floor(r) + d, and the predicted max is floor(r) + E[d] + 0.5.
+
+- **Prior input:** a daily XGBoost prior trained on 2010–2019 only, so it never sees the hourly training or test days.
+- **Split:** train 1 Jul 2020 → 30 Jun 2026, validation Jul–Aug 2026, test 1 Sep → 4 Nov 2026.
+- **Baselines:** the per-hour average outcome, and "the max has already happened" (the running max).
+
+Evidence is saved to `out/hourly/`: bracket predictions, temperature predictions, metrics, RMSE by hour, tuning log, feature importance and settings.
+
+### Step 8: Run the Polymarket backtest and unit tests
+
+```bash
+python xgb_backtest.py
 python -m unittest test_xgb_backtest.py -v
 ```
 
-The four scripts take about a minute in total (tested with Python 3.12). Each one prints its scores and writes CSV evidence under `out/`.
+- **Rule:** buy Yes or No when model probability − price − fee > 5c, with fee 0.05·p·(1−p) and $1 per contract.
+- **Timing:** day-ahead models use the latest 10-minute price at or before 00:10 on the day. The hourly model uses the price at or before h:10, after the h:00 reading is published. Without the 10-minute file, prices fall back to hourly ones with a 70-minute lag.
+- **Counting:** each date × bracket × side is traded once (first signal). The 95% range is a bootstrap over days.
+- **Inputs:** no model uses market prices.
 
-## What's in here
+The ledger, first-signal trades, monthly P&L and summary are saved to `out/backtest/`. The 7 unit tests check:
 
-| Path | What it is |
-| --- | --- |
-| `xgb_common.py` | Shared paths, metrics (SSE, RMSE, MAE, bias, bracket hit, bracket log-loss), bracket probabilities, the backtest engine and the HKO bulletin parser |
-| `xgb_daily.py` | Day-ahead XGBoost with the progress-report settings vs settings tuned on 2023 (24-setting grid, early stopping) → `out/daily/` |
-| `xgb_hko_forecast.py` | Turns archived HKO Local Weather Forecast bulletins into one stated maximum per day, issued before midnight → `out/hko_upgrade/hko_forecast_daily.csv` (committed) |
-| `xgb_hko_upgrade.py` | XGBoost plus HKO's forecast; compares training on 2010+ (forecast missing before 2020) vs 2020+ → `out/hko_upgrade/` |
-| `xgb_hourly.py` | Within-day XGBoost classifier: given the running max at hour h, the chance of each bracket → `out/hourly/` |
-| `xgb_features.py` | Feature definitions for the hourly model and the daily prior |
-| `xgb_backtest.py` | Backtest of all four models → `out/backtest/` |
-| `test_xgb_backtest.py` | Unit tests: bracket probabilities, price timing, first-signal counting, bulletin parsing, no look-ahead |
-| `data/` | Inputs: `hko_training_set.csv` (34 lagged HKO features, 2010 → 2026-11-25), `pm_markets_cleaned.csv`, `pm_price_10min.csv`, `hourly/hourly_frame.csv` + `hourly/daily_table.csv` (HKO hourly observations, Jul 2020 → 4 Nov 2026) |
-| `data_pipeline/` | The scrapers that collected the data (network required): `hko_hourly_scraper.py` (hourly HKO station CSVs from the data.gov.hk archive), `fetch_flw.py` (HKO forecast bulletins), `fetch_pm_10min.py` (Polymarket 10-minute prices) |
+- bracket probabilities sum to 1;
+- the open-ended brackets take the tails;
+- the price used is never later than the cutoff;
+- each bracket side counts once;
+- the 10-minute price file takes precedence;
+- the bulletin parser reads the stated maximum;
+- every committed HKO forecast was issued before its day.
 
-To rebuild the HKO forecast series from raw bulletins (about 60k files, not committed), run `python data_pipeline/fetch_flw.py 20200101 20261123 data/flw_raw` and then `python xgb_hko_forecast.py`. To refresh prices, run `python data_pipeline/fetch_pm_10min.py data/pm_markets_cleaned.csv data/pm_price_10min.csv`.
+## Evidence map
 
-## Method
+| Evidence | Purpose | Location |
+| --- | --- | --- |
+| Shared helpers | Paths, metrics, bracket probabilities, backtest engine, bulletin parser | `xgb_common.py` |
+| Day-ahead XGBoost | Original vs tuned, plus persistence and climatology | `xgb_daily.py` → `out/daily/` |
+| HKO-forecast upgrade | Forecast series and XGBoost + HKO | `xgb_hko_forecast.py`, `xgb_hko_upgrade.py` → `out/hko_upgrade/` |
+| Hourly XGBoost | Within-day bracket classifier and its features | `xgb_hourly.py`, `xgb_features.py` → `out/hourly/` |
+| Backtest | Trades, first signals, monthly P&L, summary | `xgb_backtest.py` → `out/backtest/` |
+| Tests | Timing and probability checks | `test_xgb_backtest.py` |
+| Data collection | Hourly HKO, HKO bulletins, Polymarket prices | `data_pipeline/` |
+| Input data | Training set, markets, prices, hourly tables | `data/` |
 
-- **Split:** train 2010–2022, tune on 2023, test 2024-01-01 → 2026-11-25 (1,060 days). Each model is refit on 2010–2023 and predicts the test period once.
-- **Day-ahead inputs:** 34 lagged weather features, all known by the end of day t−1. XGBoost handles the few missing values itself, so nothing is imputed.
-- **Tuning:** 24 settings (depth {2,3,4,6} × learning rate {0.03,0.1} × min child weight {1,5,20}), each trained on 2010–2022 and early-stopped on 2023. The setting with the lowest 2023 RMSE wins.
-- **Bracket probabilities:** Normal(prediction, σ), where σ is the 2023 validation residual SD, renormalised over each day's listed brackets.
-- **HKO upgrade:** the latest maximum HKO stated before midnight (60,118 bulletins → 2,470 days), plus that forecast minus yesterday's max. The archive starts in 2020, so training on 2020+ is compared with 2010+ on 2023. The 2020+ version wins.
-- **Hourly model:** predicts d = floor(final max) − floor(running max), 9 classes. Predicted max = floor(running max) + E[d] + 0.5. A daily XGBoost prior trained on 2010–2019 is one of the inputs. Train 1 Jul 2020 → 30 Jun 2026, validate Jul–Aug 2026, test 1 Sep → 4 Nov 2026.
-- **Backtest:**
-  - Buy Yes or No when model probability − price − fee > 5c, with fee 0.05·p·(1−p) and $1 per contract.
-  - Day-ahead models use the last 10-minute price at or before 00:10 on the day. The hourly model uses the price at or before h:10, after the h:00 reading is out.
-  - Each date × bracket × side counts once (first signal). The 95% range is a bootstrap over days.
-  - No model uses market prices as an input.
+All scripts derive paths from `__file__`, so they run from any working directory.
 
-## Results
+## Ryan XGBoost results from this checkout
 
 Day-ahead, 1,060 test days. P&L is per $1 contract over the 233 market days (16 Mar → 14 Nov 2026).
 
