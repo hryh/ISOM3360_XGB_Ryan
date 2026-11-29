@@ -1,0 +1,4 @@
+max_depth,learning_rate,min_child_weight,reg_lambda,best_trees,val_logloss,chosen
+3,0.1,10,1.0,77,0.9538,CHOSEN
+7,0.1,10,1.0,50,0.954,
+5,0.1,10,1.0,41,0.9545,

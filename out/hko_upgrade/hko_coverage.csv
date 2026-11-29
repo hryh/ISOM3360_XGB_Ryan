@@ -1,0 +1,5 @@
+period,days,with_hko_forecast
+train 2010-2022,4748,1074
+  of which 2020-2022,1096,1074
+validation 2023,365,361
+test 2024+,1060,1035

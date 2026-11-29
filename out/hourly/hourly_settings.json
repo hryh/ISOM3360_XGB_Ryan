@@ -1,0 +1,16 @@
+{
+ "prior_end": "2019-12-31",
+ "train_end": "2026-06-30",
+ "test_start": "2026-09-01",
+ "params": {
+  "max_depth": 3,
+  "learning_rate": 0.1,
+  "min_child_weight": 10.0,
+  "reg_lambda": 1.0
+ },
+ "trees": 77,
+ "train_days": 1754,
+ "val_days": 62,
+ "test_days": 58,
+ "test_rows": 1388
+}

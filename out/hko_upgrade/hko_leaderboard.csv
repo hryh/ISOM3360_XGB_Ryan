@@ -1,0 +1,5 @@
+model,subset,n,SSE,RMSE,MAE,bias,bracket_hit,bracket_logloss
+xgb_hko,all test days,1060,1749.9197,1.2849,0.9583,-0.0459,0.3387,1.7011
+xgb_hko,days with an HKO forecast,1035,1412.5067,1.1682,0.9115,-0.0071,0.344,
+hko_fcst,days with an HKO forecast,1035,1428.21,1.1747,0.9234,-0.1294,0.3362,
+xgb_tuned,days with an HKO forecast,1035,2860.3173,1.6624,1.2971,-0.065,0.2638,

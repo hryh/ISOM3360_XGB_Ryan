@@ -1,0 +1,5 @@
+model,version,n,SSE,RMSE,MAE,bias,bracket_hit,bracket_logloss,val_rmse,sigma
+xgb_original,original,1060,2966.1506,1.6728,1.3117,-0.0653,0.2642,1.9508,1.5596,1.5594
+xgb_tuned,tuned,1060,2981.3192,1.6771,1.3085,-0.033,0.2613,1.9554,1.5389,1.5372
+persistence,benchmark,1060,4652.42,2.095,1.6021,0.0049,0.2189,2.1652,2.0089,2.0088
+climatology,benchmark,1060,7487.655,2.6578,2.1468,-0.8113,0.117,2.4097,2.6682,2.5619

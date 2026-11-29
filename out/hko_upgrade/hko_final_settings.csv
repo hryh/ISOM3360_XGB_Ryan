@@ -1,0 +1,2 @@
+version,variant,params,sigma
+xgb_hko,2020+ only,"{'max_depth': 3, 'learning_rate': 0.1, 'min_child_weight': 20.0, 'n_estimators': 55}",1.200565023179296
